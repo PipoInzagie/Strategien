@@ -17,6 +17,9 @@
   "max_signal_age": 60,
   "outside_rth": false,
   "allowed_symbols": [],
+  "trust_proxy": false,
+  "telegram_token": "",
+  "telegram_chat_id": "",
 
   "symbols": {
     "AAPL":   {"secType": "STK", "symbol": "AAPL", "exchange": "SMART", "currency": "USD"},

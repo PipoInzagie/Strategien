@@ -58,6 +58,8 @@ DEFAULTS = {
     "outside_rth": False,       # SL/TP auch außerhalb der regulären Handelszeiten
     "allowed_symbols": [],      # leer = alle
     "symbols": {},
+    "telegram_token": "",       # Bot-Token von @BotFather (leer = aus)
+    "telegram_chat_id": "",     # deine Chat-ID
 }
 
 FX = {"USD", "EUR", "GBP", "JPY", "CHF", "AUD", "NZD", "CAD", "SEK", "NOK", "DKK", "HKD", "SGD", "MXN", "PLN", "CZK", "HUF", "ZAR", "TRY", "CNH"}
@@ -71,6 +73,27 @@ def load_config(path: str | None) -> dict:
     if os.environ.get("BRIDGE_SECRET"):
         cfg["secret"] = os.environ["BRIDGE_SECRET"]
     return cfg
+
+
+def telegram(cfg: dict, text: str) -> None:
+    """Sendet eine Telegram-Nachricht im Hintergrund (blockiert den Handel nie)."""
+    token, chat = cfg.get("telegram_token"), cfg.get("telegram_chat_id")
+    if not token or not chat:
+        return
+
+    def _send():
+        import urllib.request
+        try:
+            req = urllib.request.Request(
+                f"https://api.telegram.org/bot{token}/sendMessage",
+                data=json.dumps({"chat_id": chat, "text": text, "disable_web_page_preview": True}).encode(),
+                headers={"Content-Type": "application/json"},
+            )
+            urllib.request.urlopen(req, timeout=10).read()
+        except Exception as e:  # noqa: BLE001
+            log.warning("Telegram-Versand fehlgeschlagen: %s", e)
+
+    threading.Thread(target=_send, daemon=True).start()
 
 
 def clean_ticker(tv: str) -> str:
@@ -124,6 +147,7 @@ class Executor:
             sys.exit(2)
         self.cache.clear()
         log.info("Verbunden mit IB, Konto %s (%s)", self.account, "PAPER" if is_paper else "LIVE!")
+        telegram(self.cfg, f"🔌 TV-IB Bridge verbunden mit Konto {self.account} ({'PAPER' if is_paper else 'LIVE'})")
         return True
 
     def run(self):
@@ -159,6 +183,7 @@ class Executor:
             "id": sig["id"], "time": time.strftime("%Y-%m-%d %H:%M:%S"),
             "signal": f'{sig["cmd"]} {sig["symbol"]} {sig["params"]}', "ok": ok, "result": msg,
         })
+        telegram(self.cfg, f'{"✅" if ok else "❌"} #{sig["id"]} {sig["cmd"].upper()} {sig["symbol"]}\n{msg}')
 
     # ----------------------------------------------------------- Kontrakte
     def resolve(self, tv: str):

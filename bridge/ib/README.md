@@ -73,3 +73,18 @@ Ergebnisse siehst du unter `http://DEINE-IP/log?key=DEIN_SECRET` und in `tv_ib_b
 - IB Gateway startet sich **täglich** neu und verlangt etwa **einmal pro Woche** eine neue Anmeldung. Die Bridge verbindet sich automatisch neu, sobald das Gateway wieder läuft.
 - Signale, die während einer Unterbrechung ankommen und älter als `max_signal_age` (60 s) sind, werden verworfen und nicht nachgeholt.
 - `max_qty` und `max_positions` sind Sicherheitsgrenzen gegen Fehlalarme.
+
+## Telegram-Benachrichtigungen (optional)
+
+Die Bridge schickt dir nach jedem Signal das Ergebnis aufs Handy, z.B. `✅ #3 BUY AAPL – BUY 10 AAPL @ 231.45 TP 234.45 SL 229.45`
+oder `❌ ... Einstieg nicht gefüllt`. Dein Secret erscheint dabei nie in Telegram.
+
+1. In Telegram **@BotFather** öffnen und `/newbot` senden. Name vergeben, dann den **Token** kopieren (`123456789:AA...`).
+2. Deinem neuen Bot eine beliebige Nachricht schicken, z.B. „hallo“.
+3. Im Browser öffnen: `https://api.telegram.org/bot<TOKEN>/getUpdates`. Dort steht `"chat":{"id":123456789,...}`. Diese Zahl ist deine **Chat-ID**.
+4. In `config.json` eintragen und die Bridge neu starten:
+   ```json
+   "telegram_token": "123456789:AA...",
+   "telegram_chat_id": "123456789",
+   ```
+Beim Start kommt dann `🔌 TV-IB Bridge verbunden mit Konto DU...`.
