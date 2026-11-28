@@ -45,3 +45,9 @@ Order-Handling, Alarm-Nachrichten, Risiko und Filter bleiben gleich.
 - Signale werden erst bei Kerzenschluss ausgelöst (`barstate.isconfirmed`) → kein Repainting.
 - Prüfe die PineConnector-Doku für deine EA-Version: Syntax und Parameter können sich ändern.
 - Algo-Trading birgt Verlustrisiko. Erst Demo, dann mit kleinem Risiko live.
+
+## Ohne PineConnector-Abo
+
+Unter `bridge/` liegt eine selbst gehostete Alternative: Python-Webhook-Server und MT5-EA.
+Diese Strategie funktioniert damit unverändert. Statt der Lizenz-ID trägst du dein Bridge-Secret ein,
+und die Webhook-URL ist die deines eigenen Servers. Details: `bridge/README.md`.

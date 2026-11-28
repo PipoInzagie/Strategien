@@ -20,7 +20,7 @@ strategy("PineConnector Algo Template", shorttitle = "PC Algo", overlay = true,
 
 // ---------------------------------------------------------------- PineConnector
 grpPC      = "PineConnector"
-licenseId  = input.string("", "Lizenz-ID", group = grpPC, tooltip = "Deine PineConnector License ID")
+licenseId  = input.string("", "Lizenz-ID / Secret", group = grpPC, tooltip = "PineConnector License ID oder das Secret deiner eigenen TV-MT Bridge (bridge/)")
 mtSymbol   = input.string("", "MetaTrader-Symbol", group = grpPC, tooltip = "Leer = TradingView-Ticker. Bei Broker-Suffix z.B. EURUSD.r oder GER40")
 riskValue  = input.float(1.0, "Risk / Volumen", minval = 0.01, step = 0.01, group = grpPC, tooltip = "Bedeutung hängt von der EA-Einstellung 'Volume Type' ab (Lots, % Balance, % Equity ...)")
 pipOverride = input.float(0.0, "Pip-Größe (0 = auto)", minval = 0.0, step = 0.00001, group = grpPC, tooltip = "Auto: Forex 5/3-stellig = 10 Ticks, sonst 1 Tick. Bei Indizes/Gold ggf. manuell setzen (muss zum EA/Broker passen)")
