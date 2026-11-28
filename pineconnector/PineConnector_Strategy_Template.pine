@@ -1,0 +1,179 @@
+//@version=6
+// ============================================================================
+//  PineConnector Algo-Trading Template
+//  TradingView -> PineConnector -> MetaTrader 4/5
+//
+//  Ablauf:
+//   1. Script als Strategie auf den Chart legen, Lizenz-ID + MT-Symbol eintragen.
+//   2. Alarm erstellen: Bedingung = diese Strategie,
+//      Nachricht = {{strategy.order.alert_message}}
+//      Webhook-URL = https://webhook.pineconnector.com
+//   3. PineConnector-EA in MetaTrader starten (gleiche Lizenz-ID).
+//
+//  Die Signal-Logik (EMA-Cross + ATR-SL/TP) ist ein Beispiel und kann im
+//  Abschnitt "SIGNAL-LOGIK" durch jede eigene Strategie ersetzt werden.
+// ============================================================================
+strategy("PineConnector Algo Template", shorttitle = "PC Algo", overlay = true,
+     initial_capital = 10000, default_qty_type = strategy.percent_of_equity, default_qty_value = 10,
+     commission_type = strategy.commission.percent, commission_value = 0.01,
+     slippage = 1, pyramiding = 0, calc_on_every_tick = false, process_orders_on_close = false)
+
+// ---------------------------------------------------------------- PineConnector
+grpPC      = "PineConnector"
+licenseId  = input.string("", "Lizenz-ID", group = grpPC, tooltip = "Deine PineConnector License ID")
+mtSymbol   = input.string("", "MetaTrader-Symbol", group = grpPC, tooltip = "Leer = TradingView-Ticker. Bei Broker-Suffix z.B. EURUSD.r oder GER40")
+riskValue  = input.float(1.0, "Risk / Volumen", minval = 0.01, step = 0.01, group = grpPC, tooltip = "Bedeutung hängt von der EA-Einstellung 'Volume Type' ab (Lots, % Balance, % Equity ...)")
+pipOverride = input.float(0.0, "Pip-Größe (0 = auto)", minval = 0.0, step = 0.00001, group = grpPC, tooltip = "Auto: Forex 5/3-stellig = 10 Ticks, sonst 1 Tick. Bei Indizes/Gold ggf. manuell setzen (muss zum EA/Broker passen)")
+pcComment  = input.string("PCAlgo", "Kommentar", group = grpPC)
+useSpread  = input.bool(false, "Spread-Filter", group = grpPC, inline = "sp")
+maxSpread  = input.float(2.0, "max. Pips", minval = 0, group = grpPC, inline = "sp")
+reverseMode = input.bool(true, "Gegenposition beim Signal schließen", group = grpPC, tooltip = "Nutzt buy/sell mit vorherigem closeshort/closelong im selben Alarm (closeshortbuy / closelongsell)")
+
+// ---------------------------------------------------------------- Risiko
+grpRisk    = "Risiko-Management"
+atrLen     = input.int(14, "ATR-Länge", minval = 1, group = grpRisk)
+slAtrMult  = input.float(1.5, "SL = ATR x", minval = 0.1, step = 0.1, group = grpRisk)
+tpRR       = input.float(2.0, "TP = SL x (CRV)", minval = 0.1, step = 0.1, group = grpRisk)
+useBE      = input.bool(true, "Break-Even", group = grpRisk, inline = "be")
+beTrigRR   = input.float(1.0, "bei CRV", minval = 0.1, step = 0.1, group = grpRisk, inline = "be")
+useTrail   = input.bool(false, "Trailing-Stop", group = grpRisk, inline = "tr")
+trailTrigRR = input.float(1.5, "Start CRV", minval = 0.1, step = 0.1, group = grpRisk, inline = "tr")
+trailDistRR = input.float(1.0, "Abstand CRV", minval = 0.1, step = 0.1, group = grpRisk, inline = "tr")
+
+// ---------------------------------------------------------------- Filter
+grpFilt    = "Filter"
+allowLong  = input.bool(true, "Long erlauben", group = grpFilt)
+allowShort = input.bool(true, "Short erlauben", group = grpFilt)
+useSession = input.bool(false, "Session-Filter", group = grpFilt, inline = "ses")
+sessionStr = input.session("0800-2000", "", group = grpFilt, inline = "ses")
+sessionTz  = input.string("Europe/Berlin", "Zeitzone", group = grpFilt)
+closeEOS   = input.bool(false, "Positionen am Session-Ende schließen", group = grpFilt)
+useDate    = input.bool(false, "Backtest-Startdatum", group = grpFilt, inline = "dt")
+startDate  = input.time(timestamp("2023-01-01"), "", group = grpFilt, inline = "dt")
+
+// ---------------------------------------------------------------- Signal
+grpSig     = "Signal (Beispiel: EMA-Cross)"
+fastLen    = input.int(20, "EMA schnell", minval = 1, group = grpSig)
+slowLen    = input.int(50, "EMA langsam", minval = 1, group = grpSig)
+trendLen   = input.int(200, "Trend-EMA (0 = aus)", minval = 0, group = grpSig)
+
+// ============================================================================
+//  HILFSFUNKTIONEN
+// ============================================================================
+pipSize() =>
+    float p = syminfo.mintick
+    if pipOverride > 0
+        p := pipOverride
+    else if syminfo.type == "forex" and (syminfo.mintick == 0.00001 or syminfo.mintick == 0.001)
+        p := syminfo.mintick * 10
+    p
+
+toPips(float dist) =>
+    math.round(dist / pipSize(), 1)
+
+sym() =>
+    mtSymbol == "" ? syminfo.ticker : mtSymbol
+
+// Baut eine PineConnector-Nachricht: LicenseID,command,symbol,params...
+pcMsg(string cmd, string params) =>
+    string m = licenseId + "," + cmd + "," + sym()
+    if params != ""
+        m += "," + params
+    m
+
+entryParams(float slDist) =>
+    float slP = toPips(slDist)
+    float tpP = toPips(slDist * tpRR)
+    string p = "risk=" + str.tostring(riskValue) + ",sl=" + str.tostring(slP) + ",tp=" + str.tostring(tpP)
+    if useBE
+        p += ",betrigger=" + str.tostring(toPips(slDist * beTrigRR)) + ",beoffset=0"
+    if useTrail
+        p += ",trailtrig=" + str.tostring(toPips(slDist * trailTrigRR)) + ",traildist=" + str.tostring(toPips(slDist * trailDistRR)) + ",trailstep=1"
+    if useSpread
+        p += ",spread=" + str.tostring(maxSpread)
+    p += ",comment=\"" + pcComment + "\""
+    p
+
+// ============================================================================
+//  SIGNAL-LOGIK  (hier eigene Strategie einsetzen)
+// ============================================================================
+emaFast  = ta.ema(close, fastLen)
+emaSlow  = ta.ema(close, slowLen)
+emaTrend = trendLen > 0 ? ta.ema(close, trendLen) : na
+atr      = ta.atr(atrLen)
+
+trendUp   = trendLen == 0 or close > emaTrend
+trendDown = trendLen == 0 or close < emaTrend
+
+longSignal  = ta.crossover(emaFast, emaSlow) and trendUp
+shortSignal = ta.crossunder(emaFast, emaSlow) and trendDown
+
+// Optionale Exit-Signale (zusätzlich zu SL/TP)
+exitLong  = false
+exitShort = false
+
+// ============================================================================
+//  FILTER
+// ============================================================================
+inSession  = not useSession or not na(time(timeframe.period, sessionStr, sessionTz))
+inDate     = not useDate or time >= startDate
+canTrade   = inSession and inDate and barstate.isconfirmed and not na(atr)
+sessionEnd = useSession and closeEOS and not inSession and inSession[1]
+
+// ============================================================================
+//  ORDER-AUSFÜHRUNG + PINECONNECTOR-ALARME
+// ============================================================================
+var float slLevel = na
+var float tpLevel = na
+
+slDist = atr * slAtrMult
+
+if canTrade and longSignal and allowLong and strategy.position_size <= 0
+    cmd = reverseMode ? "closeshortbuy" : "buy"
+    slLevel := close - slDist
+    tpLevel := close + slDist * tpRR
+    strategy.entry("Long", strategy.long, alert_message = pcMsg(cmd, entryParams(slDist)))
+    strategy.exit("Long Exit", "Long", stop = slLevel, limit = tpLevel, alert_message = "")
+
+if canTrade and shortSignal and allowShort and strategy.position_size >= 0
+    cmd = reverseMode ? "closelongsell" : "sell"
+    slLevel := close + slDist
+    tpLevel := close - slDist * tpRR
+    strategy.entry("Short", strategy.short, alert_message = pcMsg(cmd, entryParams(slDist)))
+    strategy.exit("Short Exit", "Short", stop = slLevel, limit = tpLevel, alert_message = "")
+
+// Manuelle Exits / Session-Ende -> PineConnector schließt die Position im MT
+if strategy.position_size > 0 and (exitLong or sessionEnd)
+    strategy.close("Long", comment = "Exit Long", alert_message = pcMsg("closelong", ""))
+if strategy.position_size < 0 and (exitShort or sessionEnd)
+    strategy.close("Short", comment = "Exit Short", alert_message = pcMsg("closeshort", ""))
+
+// Hinweis: SL/TP-Exits werden im MT vom Broker ausgeführt (sl/tp im Entry-Befehl),
+// daher senden strategy.exit-Orders bewusst keinen Alarm (alert_message = "").
+// Leere Nachrichten werden von PineConnector ignoriert.
+
+// ============================================================================
+//  VISUALISIERUNG
+// ============================================================================
+plot(emaFast, "EMA schnell", color.new(color.teal, 0))
+plot(emaSlow, "EMA langsam", color.new(color.orange, 0))
+plot(emaTrend, "Trend-EMA", color.new(color.gray, 30), 2)
+plot(strategy.position_size != 0 ? slLevel : na, "SL", color.red, style = plot.style_linebr)
+plot(strategy.position_size != 0 ? tpLevel : na, "TP", color.green, style = plot.style_linebr)
+
+// Warnung, wenn Lizenz-ID fehlt
+if barstate.islast and licenseId == ""
+    var label warn = label.new(bar_index, high, "⚠ PineConnector Lizenz-ID fehlt!", color = color.red, textcolor = color.white, style = label.style_label_down)
+    label.set_xy(warn, bar_index, high)
+
+// Info-Tabelle
+var table info = table.new(position.top_right, 2, 4, bgcolor = color.new(color.black, 80), border_width = 1)
+if barstate.islast
+    table.cell(info, 0, 0, "Symbol", text_color = color.white)
+    table.cell(info, 1, 0, sym(), text_color = color.white)
+    table.cell(info, 0, 1, "Pip-Größe", text_color = color.white)
+    table.cell(info, 1, 1, str.tostring(pipSize()), text_color = color.white)
+    table.cell(info, 0, 2, "SL (Pips)", text_color = color.white)
+    table.cell(info, 1, 2, str.tostring(toPips(slDist)), text_color = color.white)
+    table.cell(info, 0, 3, "Beispiel-Alarm", text_color = color.white)
+    table.cell(info, 1, 3, pcMsg("buy", entryParams(slDist)), text_color = color.yellow, text_size = size.tiny)
