@@ -1,0 +1,4 @@
+bridge/ib/config.json
+*.log
+*.db
+__pycache__/

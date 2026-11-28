@@ -1,0 +1,31 @@
+{
+  "secret": "HIER_DEIN_SECRET_EINTRAGEN",
+  "host": "0.0.0.0",
+  "port": 80,
+  "tv_ips_only": true,
+
+  "ib_host": "127.0.0.1",
+  "ib_port": 4002,
+  "client_id": 17,
+  "account": "",
+  "allow_live": false,
+
+  "volume_mode": "qty",
+  "default_risk": 1,
+  "max_qty": 100,
+  "max_positions": 5,
+  "max_signal_age": 60,
+  "outside_rth": false,
+  "allowed_symbols": [],
+
+  "symbols": {
+    "AAPL":   {"secType": "STK", "symbol": "AAPL", "exchange": "SMART", "currency": "USD"},
+    "SAP":    {"secType": "STK", "symbol": "SAP", "exchange": "SMART", "primaryExchange": "IBIS", "currency": "EUR"},
+    "EURUSD": {"secType": "CASH", "symbol": "EUR", "exchange": "IDEALPRO", "currency": "USD"},
+    "ES1!":   {"secType": "CONTFUT", "symbol": "ES", "exchange": "CME", "currency": "USD"},
+    "MES1!":  {"secType": "CONTFUT", "symbol": "MES", "exchange": "CME", "currency": "USD"},
+    "NQ1!":   {"secType": "CONTFUT", "symbol": "NQ", "exchange": "CME", "currency": "USD"},
+    "FDAX1!": {"secType": "CONTFUT", "symbol": "DAX", "exchange": "EUREX", "currency": "EUR", "multiplier": "25"},
+    "GC1!":   {"secType": "CONTFUT", "symbol": "GC", "exchange": "COMEX", "currency": "USD"}
+  }
+}
